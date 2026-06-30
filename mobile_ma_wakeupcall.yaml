@@ -1,0 +1,99 @@
+blueprint:
+  name: Mobile MA Wake-Up Call
+  description: >
+    Wecker für Music Assistant, verwaltet durch die Mobile-MA-App auf iOS.
+    Jeder Wecker ist eine eigene Automation. Home Assistant besitzt das
+    Scheduling und führt aus; die App schreibt ausschließlich Konfiguration
+    und triggert nie selbst. Wird die App entfernt oder das Token widerrufen,
+    laufen bestehende Wecker unverändert weiter.
+  domain: automation
+  source_url: https://github.com/sven-debug/mobile_ma_wakeupcall_blueprint/blob/main/mobile_ma_wakeupcall.yaml
+  input:
+    alarm_time:
+      name: Weckzeit
+      description: Uhrzeit, zu der der Wecker auslöst (lokale Zeit der HA-Instanz).
+      selector:
+        time: {}
+    weekdays:
+      name: Wochentage
+      description: An welchen Tagen der Wecker klingelt. Mindestens ein Tag erforderlich.
+      default: [mon, tue, wed, thu, fri, sat, sun]
+      selector:
+        select:
+          multiple: true
+          mode: list
+          options:
+            - { label: Montag, value: mon }
+            - { label: Dienstag, value: tue }
+            - { label: Mittwoch, value: wed }
+            - { label: Donnerstag, value: thu }
+            - { label: Freitag, value: fri }
+            - { label: Samstag, value: sat }
+            - { label: Sonntag, value: sun }
+    target_player:
+      name: Abspielgerät
+      description: Music-Assistant-Player, auf dem der Wecker spielt.
+      selector:
+        entity:
+          filter:
+            domain: media_player
+            integration: music_assistant
+    content:
+      name: Inhalt
+      description: Name oder URI von Playlist/Album/Artist/Track/Radio.
+      selector:
+        text: {}
+    content_type:
+      name: Inhaltstyp
+      default: playlist
+      selector:
+        select:
+          options: [playlist, album, artist, track, radio]
+    volume:
+      name: Lautstärke
+      description: Lautstärke beim Auslösen (Prozent).
+      default: 40
+      selector:
+        number:
+          min: 0
+          max: 100
+          step: 1
+          unit_of_measurement: "%"
+          mode: slider
+    enabled:
+      name: Aktiv
+      description: Wecker aktivieren/deaktivieren, ohne ihn zu löschen.
+      default: true
+      selector:
+        boolean: {}
+
+mode: single
+max_exceeded: silent
+
+variables:
+  alarm_enabled: !input enabled
+  alarm_volume: !input volume
+
+trigger:
+  - platform: time
+    at: !input alarm_time
+
+condition:
+  - condition: template
+    value_template: "{{ alarm_enabled }}"
+  - condition: time
+    weekday: !input weekdays
+
+action:
+  - service: media_player.volume_set
+    target:
+      entity_id: !input target_player
+    data:
+      volume_level: "{{ alarm_volume | float(40) / 100 }}"
+  - service: music_assistant.play_media
+    target:
+      entity_id: !input target_player
+    data:
+      media_id: !input content
+      media_type: !input content_type
+      enqueue: replace
